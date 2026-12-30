@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import EasyKiyaAI from "../components/EasyKiyaAI";
 
+// Use the deployed Render backend in production and localhost during development.
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 import {
   ArrowLeft,
   ArrowRight,
@@ -677,7 +680,7 @@ function EasyPuja() {
 
     try {
       const response = await fetch(
-        "http://localhost:5000/api/deliveries/schedule",
+        `${API_URL}/api/deliveries/schedule`,
         {
           method: "POST",
           headers: {

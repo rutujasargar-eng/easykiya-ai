@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -10,6 +9,9 @@ import {
   User,
   RefreshCw
 } from "lucide-react";
+
+// Use the deployed Render backend in production and localhost during development.
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const suggestions = [
   "What items do I need for Ganesh Puja?",
@@ -27,7 +29,6 @@ export default function EasyKiyaAI() {
 
   const askAI = async (customQuestion) => {
     const finalQuestion = (customQuestion ?? question).trim();
-
     if (!finalQuestion || loading) return;
 
     setQuestion(finalQuestion);
@@ -37,291 +38,166 @@ export default function EasyKiyaAI() {
     setLoading(true);
 
     try {
-      const response = await fetch(
-        "http://localhost:5000/api/ai/ask",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            question: finalQuestion
-          })
-        }
-      );
+      const response = await fetch(`${API_URL}/api/ai/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: finalQuestion })
+      });
 
-      const data = await response.json().catch(() => ({}));
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.message ||
-          "Unable to generate an answer. Please try again."
-        );
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error("The server returned an invalid response. Please try again.");
       }
 
-      setAnswer(
-        data.answer ||
-        "No answer was returned. Please try again."
-      );
+      if (!response.ok) {
+        throw new Error(data?.message || "The AI assistant could not answer right now.");
+      }
 
-      // Identify live Gemini or prepared demo response.
-      setMode(
-        data.demo === true || data.mode === "demo"
-          ? "demo"
-          : "live"
-      );
+      const reply = data?.answer || data?.response || data?.message;
+      if (!reply) {
+        throw new Error("No answer was returned. Please try another question.");
+      }
 
+      setAnswer(reply);
+      setMode(data?.mode || (data?.demo ? "demo" : "live"));
     } catch (err) {
-      setError(
-        err.message ||
-        "Unable to connect to EasyKiya AI. Check that the backend is running."
-      );
+      console.error("EasyKiya AI request failed:", err);
+      setError(err.message || "Unable to connect. Please check your internet connection and try again.");
     } finally {
       setLoading(false);
     }
   };
 
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    askAI();
+  };
+
+  const clearChat = () => {
+    if (loading) return;
+    setQuestion("");
+    setAnswer("");
+    setError("");
+    setMode("live");
+  };
+
   return (
-    <section className="w-full max-w-[480px] ml-0 mr-auto my-8 px-0">
-
-      <div className="w-full overflow-hidden rounded-2xl border border-emerald-100 bg-white shadow-lg">
-
-        {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-800 to-green-600 px-5 py-5 text-white">
-
-          <div className="flex items-center gap-3">
-
-            <div className="rounded-xl bg-white/20 p-2.5">
-              <Sparkles size={24} />
-            </div>
-
-            <div>
-              <h2 className="text-xl font-bold">
-                Ask EasyKiya AI
-              </h2>
-
-              <p className="mt-1 text-xs text-emerald-50">
-                Your intelligent puja preparation assistant
-              </p>
-            </div>
-
+    <section className="mt-12 rounded-3xl border border-[#e9e7dd] bg-white p-5 md:p-8 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="rounded-2xl bg-[#214b3a] p-3 text-white">
+            <Sparkles size={23} />
           </div>
-
-          <p className="mt-4 text-sm leading-relaxed text-emerald-50">
-            Get help with puja materials, preparation, quantities and budget planning.
-          </p>
-
-        </div>
-
-        {/* Main content */}
-        <div className="p-5">
-
-          <p className="mb-3 text-sm font-semibold text-gray-800">
-            Try asking:
-          </p>
-
-          {/* Suggested questions */}
-          <div className="mb-5 grid grid-cols-1 gap-2">
-
-            {suggestions.map((item) => (
-              <button
-                key={item}
-                type="button"
-                disabled={loading}
-                onClick={() => askAI(item)}
-                className="rounded-xl border border-gray-200 px-3 py-2.5 text-left text-sm text-gray-700 transition hover:border-emerald-500 hover:bg-emerald-50 disabled:opacity-50"
-              >
-                {item}
-              </button>
-            ))}
-
+          <div>
+            <p className="text-xs font-semibold tracking-widest text-[#b4773d]">YOUR AI RITUAL ASSISTANT</p>
+            <h2 className="mt-1 text-2xl font-bold text-[#203b31]">Ask EasyKiya AI</h2>
+            <p className="mt-1 text-sm text-gray-500">Get help with puja preparation, shopping and budgeting.</p>
           </div>
-
-          {/* Question input */}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              askAI();
-            }}
-            className="flex flex-col gap-2"
-          >
-
-            <input
-              id="easykiya-ai-question"
-              name="question"
-              type="text"
-              value={question}
-              onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Ask anything about puja preparation..."
-              maxLength={1000}
-              disabled={loading}
-              className="w-full min-w-0 rounded-xl border border-gray-300 px-4 py-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-            />
-
-            <button
-              type="submit"
-              disabled={loading || !question.trim()}
-              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-
-              {loading ? (
-                <>
-                  <LoaderCircle size={18} className="animate-spin" />
-                  Thinking...
-                </>
-              ) : (
-                <>
-                  <Send size={17} />
-                  Ask AI
-                </>
-              )}
-
-            </button>
-
-          </form>
-
-          {/* Loading state */}
-          {loading && (
-            <div className="mt-5 rounded-xl bg-emerald-50 p-4 text-emerald-800">
-
-              <div className="flex items-center gap-3">
-
-                <LoaderCircle
-                  size={21}
-                  className="animate-spin shrink-0"
-                />
-
-                <div>
-                  <p className="text-sm font-semibold">
-                    Connecting to Gemini AI...
-                  </p>
-
-                  <p className="mt-1 text-xs leading-relaxed text-emerald-700">
-                    Live AI responses may take up to 5 minutes during busy periods.
-                    Please keep this page open.
-                  </p>
-                </div>
-
-              </div>
-
-            </div>
-          )}
-
-          {/* Error state */}
-          {error && (
-            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-
-              <p className="font-semibold">
-                AI temporarily unavailable
-              </p>
-
-              <p className="mt-1">
-                {error}
-              </p>
-
-              <button
-                type="button"
-                onClick={() => askAI(question)}
-                disabled={loading || !question.trim()}
-                className="mt-3 flex items-center gap-2 font-semibold underline underline-offset-2 disabled:opacity-50"
-              >
-                <RefreshCw size={14} />
-                Try again
-              </button>
-
-            </div>
-          )}
-
-          {/* AI response */}
-          {answer && (
-            <div className="mt-5 rounded-xl border border-emerald-100 bg-emerald-50 p-5">
-
-              <div className="mb-4 flex items-center gap-2">
-
-                <Bot
-                  size={22}
-                  className="text-emerald-700"
-                />
-
-                <h3 className="font-bold text-emerald-900">
-                  EasyKiya AI Response
-                </h3>
-
-              </div>
-
-              {/* Response mode */}
-              <div className="mb-4">
-
-                {mode === "demo" ? (
-
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-
-                    <p className="text-sm font-bold text-amber-800">
-                      Demo Mode – Sample Response
-                    </p>
-
-                    <p className="mt-1 text-xs leading-relaxed text-amber-700">
-                      Gemini AI's free-tier daily quota has been exhausted.
-                      This is a prepared sample response, not a live AI-generated answer.
-                    </p>
-
-                  </div>
-
-                ) : (
-
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-
-                    <p className="text-sm font-bold text-emerald-800">
-                      Live Gemini AI
-                    </p>
-
-                    <p className="mt-1 text-xs text-emerald-700">
-                      This response was generated using Google's Gemini AI.
-                    </p>
-
-                  </div>
-
-                )}
-
-              </div>
-
-              {/* User question */}
-              <div className="mb-4 flex items-start gap-2 text-sm text-gray-600">
-
-                <User
-                  size={17}
-                  className="mt-0.5 shrink-0"
-                />
-
-                <p>{question}</p>
-
-              </div>
-
-              {/* Formatted response */}
-              <div className="prose prose-sm max-w-none break-words text-gray-800
-                prose-headings:font-bold prose-headings:text-emerald-900
-                prose-p:leading-7 prose-li:my-1
-                prose-strong:text-emerald-900
-                prose-ul:pl-5 prose-ol:pl-5
-                prose-a:text-emerald-700">
-
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {answer}
-                </ReactMarkdown>
-
-              </div>
-
-              {/* Footer note */}
-              <p className="mt-5 border-t border-emerald-100 pt-3 text-xs text-gray-500">
-                Note: Ritual practices can differ by family and region.
-                Confirm specific requirements with your family or priest.
-              </p>
-
-            </div>
-          )}
-
         </div>
+        <button
+          type="button"
+          onClick={clearChat}
+          disabled={loading}
+          className="flex items-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+        >
+          <RefreshCw size={15} /> New chat
+        </button>
       </div>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {suggestions.map((item) => (
+          <button
+            key={item}
+            type="button"
+            disabled={loading}
+            onClick={() => askAI(item)}
+            className="rounded-full border border-[#dfe7df] bg-[#f8faf7] px-3 py-2 text-left text-xs text-[#214b3a] transition hover:border-[#214b3a] disabled:opacity-50"
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-6 min-h-36 rounded-2xl bg-[#f8f7f2] p-4 md:p-5">
+        {!question && !answer && !loading && !error && (
+          <div className="flex min-h-24 flex-col items-center justify-center text-center text-gray-500">
+            <Bot size={28} className="mb-2 text-[#b4773d]" />
+            <p className="text-sm">Your AI conversation will appear here.</p>
+            <p className="mt-1 text-xs">Choose a suggested question or type your own below.</p>
+          </div>
+        )}
+
+        {question && (
+          <div className="mb-5 flex items-start gap-3">
+            <div className="rounded-full bg-[#214b3a] p-2 text-white"><User size={16} /></div>
+            <div className="min-w-0 flex-1">
+              <p className="mb-1 text-xs font-semibold text-gray-500">YOU</p>
+              <p className="whitespace-pre-wrap text-sm text-[#203b31]">{question}</p>
+            </div>
+          </div>
+        )}
+
+        {loading && (
+          <div className="flex items-center gap-3 text-sm text-gray-600">
+            <LoaderCircle size={19} className="animate-spin text-[#b4773d]" />
+            <div>
+              <p className="font-semibold">EasyKiya AI is thinking...</p>
+              <p className="mt-1 text-xs text-gray-500">Live responses may take longer during busy periods.</p>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {answer && (
+          <div className="flex items-start gap-3">
+            <div className="rounded-full bg-[#e8eee7] p-2 text-[#214b3a]"><Bot size={17} /></div>
+            <div className="min-w-0 flex-1">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold text-gray-500">EASYKIYA AI</p>
+                <span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${mode === "demo" ? "bg-amber-100 text-amber-800" : "bg-green-100 text-green-800"}`}>
+                  {mode === "demo" ? "Demo Mode" : "AI Response"}
+                </span>
+              </div>
+              {mode === "demo" && (
+                <p className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  This is a demo response. Live AI may be unavailable because of free-tier quota limits or temporary service issues.
+                </p>
+              )}
+              <div className="prose prose-sm max-w-none break-words text-[#203b31] prose-headings:text-[#214b3a] prose-a:text-[#a16a34]">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{answer}</ReactMarkdown>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row">
+        <input
+          type="text"
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          placeholder="Ask anything about your puja..."
+          disabled={loading}
+          className="min-w-0 flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none transition focus:border-[#214b3a] focus:ring-2 focus:ring-[#214b3a]/10 disabled:bg-gray-50"
+        />
+        <button
+          type="submit"
+          disabled={loading || !question.trim()}
+          className="flex items-center justify-center gap-2 rounded-xl bg-[#214b3a] px-6 py-3 text-sm font-semibold text-white hover:bg-[#173b2d] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loading ? <LoaderCircle size={17} className="animate-spin" /> : <Send size={17} />}
+          Ask AI
+        </button>
+      </form>
+
+      <p className="mt-3 text-xs text-gray-400">AI-generated guidance is for planning support. Confirm ritual-specific requirements with your family or priest.</p>
     </section>
   );
 }
